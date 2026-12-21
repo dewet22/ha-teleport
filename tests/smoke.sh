@@ -49,11 +49,25 @@ docker run --rm -d --name "$lab-proxy" --network "$lab" --network-alias proxy.te
 cat > "$dir/data/options.json" <<'OPTIONS'
 {"proxy_server":"proxy.test:443","name":"ha-test","host":"homeassistant","http_port":8123,"web_enabled":true,"ssh_port":22,"join_token":"abc123456789abc123456789abc12345"}
 OPTIONS
+# The local startup log can precede both app heartbeats reaching Auth.
+wait_for_apps() {
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    timeout 5 docker exec "$lab-proxy" /usr/local/bin/tctl --config=/lab/proxy.yaml get app_server --format=json > "$dir/apps.json"
+    if jq -e 'map(.spec.app.spec.uri) | sort == ["http://homeassistant:8123", "tcp://homeassistant:22"]' "$dir/apps.json" >/dev/null; then
+      return 0
+    fi
+    if [ "$attempt" != 10 ]; then sleep 1; fi
+  done
+  echo "Expected both Home Assistant and SSH registrations. Last app_server response:" >&2
+  cat "$dir/apps.json" >&2
+  return 1
+}
 start_agent() {
   docker run --rm -d --name "$lab-agent" --network "$lab" \
     -v "$dir/data:/data" -v "$dir/cert:/etc/ssl/certs/ca-certificates.crt:ro" "$image" >/dev/null
   timeout 60 docker logs -f "$lab-agent" 2>&1 | grep -m1 'All applications successfully started' >/dev/null
   docker run --rm --network "$lab" "$tools" wget -q -T 5 -O - "http://$lab-agent:8099/health"
+  wait_for_apps
   if docker logs "$lab-agent" 2>&1 | grep -Eq 'abc123456789abc123456789abc12345|invalid-retained-token'; then
     echo "token in log" >&2
     exit 1
@@ -70,7 +84,4 @@ cat > "$dir/data/options.json" <<'OPTIONS'
 {"proxy_server":"proxy.test:443","name":"ha-test","host":"homeassistant","http_port":8123,"web_enabled":true,"ssh_port":22}
 OPTIONS
 start_agent
-docker exec "$lab-proxy" /usr/local/bin/tctl --config=/lab/proxy.yaml get app_server --format=json > "$dir/apps.json"
-grep -q 'http://homeassistant:8123' "$dir/apps.json"
-grep -q 'tcp://homeassistant:22' "$dir/apps.json"
 echo "Registration and restarts with an invalid token and no token passed"
