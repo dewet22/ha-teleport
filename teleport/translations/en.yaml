@@ -1,0 +1,43 @@
+---
+configuration:
+  proxy_server:
+    name: Teleport proxy
+    description: >-
+      Enter the proxy hostname and port, for example teleport.example.org:443.
+      Omit https:// and any path. The app saves this address on the first
+      enrolment attempt.
+  name:
+    name: Application name
+    description: >-
+      Choose a unique name such as ha-uk. Use up to 59 lower-case letters,
+      digits or hyphens, starting and ending with a letter or digit.
+      Teleport uses this name for the web app and adds -ssh for SSH access.
+  host:
+    name: Home Assistant host
+    description: >-
+      Both routes use this host. Leave homeassistant for the default HAOS
+      setup, or enter a single local hostname or private IPv4 address
+      without a port.
+  web_enabled:
+    name: Enable web access
+    description: >-
+      Publish the Home Assistant frontend through Teleport. Configure trusted
+      proxies in Home Assistant first. The connection from this app to
+      Home Assistant uses plain HTTP.
+  http_port:
+    name: Home Assistant HTTP port
+    description: >-
+      Enter the local HTTP port for Home Assistant, usually 8123.
+      This setting only applies when web access is enabled.
+  ssh_port:
+    name: SSH port
+    description: >-
+      Enter the listening port of an existing SSH server, usually 22 for
+      Advanced SSH. Leave empty to disable SSH access. Enable at least
+      one of web or SSH access.
+  join_token:
+    name: Teleport join token
+    description: >-
+      Supply a short-lived App token for first enrolment. After joining,
+      the agent uses its saved identity. Clearing this field is optional.
+      Other agents can reuse the token until it expires or is revoked.

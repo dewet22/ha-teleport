@@ -1,0 +1,29 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "automerge": false,
+  "pinDigests": true,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^teleport\\/config\\.yaml$/"],
+      "matchStrings": ["version: \"(?<currentValue>\\d+\\.\\d+\\.\\d+)(?:\\.\\d+)?\""],
+      "autoReplaceStringTemplate": "version: \"{{{newValue}}}.0\"",
+      "depNameTemplate": "public.ecr.aws/gravitational/teleport-distroless",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchPackageNames": ["public.ecr.aws/gravitational/teleport-distroless"],
+      "versioning": "semver",
+      "allowedVersions": "19.0.x",
+      "groupName": "Teleport agent and app version"
+    },
+    {
+      "matchManagers": ["custom.regex"],
+      "pinDigests": false
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+name: Teleport
+slug: teleport
+description: Publish Home Assistant and Advanced SSH through Teleport Application Access
+version: "19.0.3.0"
+url: https://github.com/dewet22/ha-teleport
+arch:
+  - aarch64
+  - amd64
+startup: services
+boot: auto
+watchdog: "http://[HOST]:[PORT:8099]/health"
+options:
+  name: homeassistant
+  host: homeassistant
+  web_enabled: false
+  http_port: 8123
+schema:
+  proxy_server: str
+  name: str
+  host: str
+  web_enabled: bool
+  http_port: int(1,65535)
+  ssh_port: int(1,65535)?
+  join_token: password?
