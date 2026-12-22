@@ -14,6 +14,7 @@ cleanup() {
     docker logs --tail 10 "$lab-proxy" 2>&1 || true
   fi
   docker stop -t 10 "$lab-agent" "$lab-proxy" >/dev/null 2>&1 || true
+  docker rm "$lab-agent" "$lab-proxy" >/dev/null 2>&1 || true
   docker network rm "$lab" >/dev/null
 }
 docker network create --internal "$lab" >/dev/null
@@ -45,7 +46,7 @@ ssh_service:
   enabled: no
 PROXY
 
-docker run --rm -d --name "$lab-proxy" --network "$lab" --network-alias proxy.test \
+docker run -d --name "$lab-proxy" --network "$lab" --network-alias proxy.test \
   -v "$dir:/lab:ro" --entrypoint /usr/local/bin/teleport "$image" start -c /lab/proxy.yaml >/dev/null
 cat > "$dir/data/options.json" <<'OPTIONS'
 {"proxy_server":"proxy.test:443","name":"ha-test","host":"homeassistant","http_port":8123,"web_enabled":true,"ssh_port":22,"join_token":"abc123456789abc123456789abc12345"}
@@ -64,7 +65,7 @@ wait_for_apps() {
   return 1
 }
 start_agent() {
-  docker run --rm -d --name "$lab-agent" --network "$lab" \
+  docker run -d --name "$lab-agent" --network "$lab" \
     -v "$dir/data:/data" -v "$dir/cert:/etc/ssl/certs/ca-certificates.crt:ro" "$image" >/dev/null
   timeout 60 docker logs -f "$lab-agent" 2>&1 | grep -m1 'All applications successfully started' >/dev/null
   docker run --rm --network "$lab" "$tools" wget -q -T 5 -O - "http://$lab-agent:8099/health"
@@ -78,11 +79,13 @@ start_agent() {
 }
 start_agent
 docker stop "$lab-agent" >/dev/null
+docker rm "$lab-agent" >/dev/null
 # An unusable token must not prevent a restart with an enrolled identity.
 sed 's/abc123456789abc123456789abc12345/invalid-retained-token/' "$dir/data/options.json" > "$dir/restart.json"
 cat "$dir/restart.json" > "$dir/data/options.json"
 start_agent
 docker stop "$lab-agent" >/dev/null
+docker rm "$lab-agent" >/dev/null
 cat > "$dir/data/options.json" <<'OPTIONS'
 {"proxy_server":"proxy.test:443","name":"ha-test","host":"homeassistant","http_port":8123,"web_enabled":true,"ssh_port":22}
 OPTIONS
