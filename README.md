@@ -70,3 +70,13 @@ Copy [the English field labels and help text](teleport/translations/en.yaml) to 
 Run `cd teleport && go test ./... && go vet ./...`. From the repository root build with `docker build -t ha-teleport:local teleport`. Run `tests/smoke.sh` with Docker, OpenSSL 3, jq and GNU timeout. It creates an isolated test cluster, checks both registered apps and watchdog availability and restarts the agent first with an invalid saved token and then without one. The launcher uses the Go standard library. The runtime inherits the official distroless image. Both bases are pinned by digest.
 
 Renovate tracks the build toolchain and groups the Teleport image and manifest update within 19.0.x. Review every change. When moving to a new minor or major, preserve the old line on a maintenance branch such as `release/19.0`, then change the allowed range, image tag and digest, manifest version and changelog together. Configure Renovate's base branches explicitly when maintaining multiple lines. For a rebuild without a Teleport version change, increment only the final component manually, including digest-only rebuilds. Tag each release with the full app version prefixed by `v`. A merged dependency change alone does not publish an HA update.
+
+### Scheduled Renovate
+
+The [Renovate workflow](.github/workflows/renovate.yml) checks this repository on Mondays at 06:37 UTC. It opens pull requests for review, and the existing Test workflow runs on them.
+
+For a new installation, register a private GitHub App and install it only on the repository it should manage. Use the repository permissions in [Renovate’s GitHub App guide](https://docs.renovatebot.com/modules/platform/github/#running-as-a-github-app). The app needs write access to contents, pull requests and issues, and to workflows for updates to GitHub Actions. Turn off webhooks for this scheduled setup.
+
+In **Settings → Secrets and variables → Actions**, enter the GitHub App’s **Client ID** as the variable `RENOVATE_APP_CLIENT_ID` and its generated PEM as the secret `RENOVATE_APP_PRIVATE_KEY`. The workflow mints a short-lived token scoped to the current repository on each run.
+
+In **Actions → Renovate → Run workflow**, leave **Dry run** selected the first time to verify authentication and preview updates. Clear it to open pull requests immediately, or wait for the next scheduled run.
