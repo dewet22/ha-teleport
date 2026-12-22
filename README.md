@@ -56,6 +56,7 @@ The first three numbers match the embedded Teleport release exactly. The fourth 
 | 19.0.3.1 | 19.0.3 | REST diagnostics |
 | 19.0.3.2 | 19.0.3 | Cold backups |
 | 19.1.0.0 | 19.1.0 | Teleport 19.1 upgrade |
+| 19.1.0.1 | 19.1.0 | Prebuilt images for Home Assistant |
 
 [Teleport upgrade order](https://goteleport.com/docs/upgrading/overview/) is Auth, then Proxy, then agents. Keep this app's agent at or below your oldest serving Proxy. A Proxy supports agents one major behind. For example, 19.x can serve 18.x, but 18.x cannot serve 19.x. Upgrade one major at a time. Version compatibility does not extend upstream security support.
 
@@ -86,3 +87,5 @@ In **Actions → Renovate → Run workflow**, leave **Dry run** selected the fir
 With the app manifest’s `image` setting enabled, Home Assistant pulls the prebuilt AMD64 or ARM64 image from `ghcr.io/dewet22/ha-teleport`, using the full app version as the tag. The [Publish app image workflow](.github/workflows/publish.yml) builds and smoke-tests each architecture on a native runner before publishing the version tag. A published version tag stays tied to its source commit.
 
 For a new version, push a candidate branch and run **Actions → Publish app image → Run workflow** on that branch. Verify the version is available to anonymous pulls before fast-forwarding the app store’s default branch to that same commit. A manifest update pushed directly to `main` also starts a build, so the version may appear in Home Assistant before its image is ready. The first GHCR package starts private. Set its visibility to **Public** in the package settings before enabling registry pulls in the app manifest. Tag the exact tested commit to publish the GitHub release. The image workflow also runs on version tags.
+
+The packaged Teleport binary is distributed under the [Teleport Community Edition licence](teleport/licenses/Teleport-Community.txt). The image includes a copy of these terms at `/usr/share/doc/teleport/LICENSE`. [Upstream source and licensing](https://github.com/gravitational/teleport#license)

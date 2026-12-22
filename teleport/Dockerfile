@@ -5,6 +5,7 @@ RUN CGO_ENABLED=0 go build -trimpath -o /launcher .
 
 FROM public.ecr.aws/gravitational/teleport-distroless:19.1.0@sha256:c2261ff31850b41b68be19b1396ab3df7df330fec7a562e7a38b70bcc2ec05a5
 COPY --from=build /launcher /launcher
+COPY licenses/Teleport-Community.txt /usr/share/doc/teleport/LICENSE
 USER 0
 ENTRYPOINT ["/launcher"]
 STOPSIGNAL SIGTERM

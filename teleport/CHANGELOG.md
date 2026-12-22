@@ -1,3 +1,7 @@
+# 19.1.0.1
+
+Install prebuilt AMD64 and ARM64 images from GitHub Container Registry. The bundled Teleport agent remains 19.1.0.
+
 # 19.1.0.0
 
 Bundle Teleport 19.1.0. Upgrade the Teleport control plane before updating the app. A Docker upgrade test on ARM64 and AMD64 verified that the agent reused its identity and registered both applications without a new token.
