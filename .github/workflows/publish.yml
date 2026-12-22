@@ -49,6 +49,8 @@ jobs:
   build:
     needs: prepare
     strategy:
+      # Serialize uploads to the same GHCR package to avoid concurrent blob writes.
+      max-parallel: 1
       matrix:
         include:
           - runner: ubuntu-24.04
@@ -84,7 +86,18 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:build-$GITHUB_RUN_ID-$ARCH"
+          image="$IMAGE:build-$GITHUB_RUN_ID-$ARCH"
+          for attempt in 1 2 3; do
+            if docker push "$image"; then
+              exit 0
+            fi
+            if [[ "$attempt" == 3 ]]; then
+              echo "Image push failed after $attempt attempts" >&2
+              exit 1
+            fi
+            echo "Image push failed, retrying (attempt $((attempt + 1)) of 3)" >&2
+            sleep "$((attempt * 5))"
+          done
 
   publish:
     needs: [prepare, build]
