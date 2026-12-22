@@ -1,14 +1,50 @@
-# ha-teleport
+# Teleport for Home Assistant
 
-A Home Assistant OS app that runs [Teleport Application Service](https://goteleport.com/docs/enroll-resources/application-access/) under Supervisor. Publish the frontend, an existing SSH server, or both through an outbound Teleport connection. No port forwarding on the home router is required.
+<img src="teleport/icon.png" alt="Teleport app icon" width="72" align="right">
 
-The app starts in the services phase. An SSH session can reach Advanced SSH while Core is down, provided Supervisor, networking and the SSH server are healthy. A separate recovery path still matters.
+Access your Home Assistant dashboard or an existing SSH server from anywhere through your Teleport cluster. The app runs [Teleport Application Service](https://goteleport.com/docs/enroll-resources/application-access/) on Home Assistant OS and connects outbound, so no router port forwarding is required.
 
-## Installation
+[![Latest release](https://img.shields.io/github/v/release/dewet22/ha-teleport?sort=date)](https://github.com/dewet22/ha-teleport/releases/latest)
+[![Test](https://github.com/dewet22/ha-teleport/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/dewet22/ha-teleport/actions/workflows/test.yml)
 
-This repository builds locally on amd64 and aarch64. Copy the entire `teleport` directory to `/addons/teleport` on HAOS, reload the app store, then install **Teleport** from Local apps. For a published repository, add its Git URL under **Settings → Apps → App store → Repositories** instead. Choose one installation method and keep it. Switching repositories changes the Supervisor app identity.
+## Get started
 
-Read the [configuration and recovery guide](teleport/DOCS.md) before starting. The web route is off by default. This is an initial build for testing with a recovery path available.
+You’ll need Home Assistant OS on amd64 or aarch64, a reachable Teleport Proxy with Application Access enabled, and permission to issue an App join token. For SSH access, set up Advanced SSH or another SSH server with key authentication first. [Version compatibility](#versions)
+
+1. Add this repository to Home Assistant, then install **Teleport** from the app store.
+
+   [![Add repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fdewet22%2Fha-teleport)
+
+   You can also add `https://github.com/dewet22/ha-teleport` in **Settings → Apps → App store → Repositories**.
+
+2. Create a short-lived token with `tctl tokens add --type=app --ttl=10m`. Configure the app with your proxy address and token. This example starts with SSH.
+
+   ```yaml
+   proxy_server: teleport.example.org:443
+   name: ha-uk
+   host: homeassistant
+   web_enabled: false
+   http_port: 8123
+   ssh_port: 22
+   join_token: REPLACE_WITH_SHORT_LIVED_TOKEN
+   ```
+
+3. Start the app and confirm `ha-uk-ssh` appears in `tsh apps ls`. Run `tsh proxy app ha-uk-ssh`, then connect with your normal SSH client using the local port it prints. Check the server’s host key using a trusted fingerprint. [SSH access and permissions](teleport/DOCS.md#authorise-and-connect)
+
+For the **Home Assistant dashboard**, configure trusted proxies before enabling web access, then open the app in Teleport. For dashboard-only access, leave `ssh_port` unset. [Web setup](teleport/DOCS.md#optional-web-access)
+
+## Day-to-day operation
+
+- **Diagnostics** — Add readiness, restart count and Teleport version to your HA dashboard using the built-in REST integration. [REST configuration](teleport/DOCS.md#rest-diagnostics-in-home-assistant)
+- **Backups** — Home Assistant briefly stops Teleport while backing up its state. Active SSH sessions disconnect. [Backup behaviour](teleport/DOCS.md#backups)
+- **Recovery** — Advanced SSH can remain reachable while Core is down, provided Supervisor, networking and the SSH server are healthy. A separate route lets you recover even if Teleport is down. [Recovery guide](teleport/DOCS.md#recovery)
+
+<details>
+<summary>Install as a local app</summary>
+
+Copy the entire `teleport` directory to `/addons/teleport` on HAOS, reload the app store, then install **Teleport** from Local apps. Choose one installation method and keep it. Switching repositories changes the Supervisor app identity.
+
+</details>
 
 ## Versions
 
@@ -18,11 +54,12 @@ The first three numbers match the embedded Teleport release exactly. The fourth 
 | --- | --- | --- |
 | 19.0.3.0 | 19.0.3 | Initial package |
 | 19.0.3.1 | 19.0.3 | REST diagnostics |
+| 19.0.3.2 | 19.0.3 | Cold backups |
 | 19.0.4.0 | 19.0.4 | Example upstream patch |
 
 [Teleport upgrade order](https://goteleport.com/docs/upgrading/overview/) is Auth, then Proxy, then agents. Keep this app's agent at or below your oldest serving Proxy. A Proxy supports agents one major behind. For example, 19.x can serve 18.x, but 18.x cannot serve 19.x. Upgrade one major at a time. Version compatibility does not extend upstream security support.
 
-**Staying on an older version** — leave automatic updates off and decline incompatible updates. For a fresh local installation, copy the folder from the exact published tag you need, for example `v19.0.3.0` once available. Keep your own copy for rollback. Supervisor's normal repository listing only offers the current build. Do not downgrade a live state directory without a matching backup. This project starts at 19.0.3.0 and supplies no earlier agents.
+**Staying on an older version** — leave automatic updates off and decline incompatible updates. For a fresh local installation, copy the folder from the exact published tag you need, for example `v19.0.3.1`. Keep your own copy for rollback. Supervisor's normal repository listing only offers the current build. Do not downgrade a live state directory without a matching backup. This project starts at 19.0.3.0 and supplies no earlier agents.
 
 ## Contributing translations
 

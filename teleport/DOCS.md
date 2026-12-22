@@ -79,6 +79,12 @@ rest:
 
 Readiness reports Teleport's own agent check. It can lag a connection failure and does not check whether a remote client can load the HA frontend or open an SSH session. Restarts count replacement processes launched since the app container started. If the launcher is down, polling fails and the REST entities become unavailable. Keep end-to-end remote access monitoring separate from these diagnostics.
 
+## Backups
+
+Home Assistant stops the app before archiving its state and starts it again afterwards if it was running. This keeps the saved identity and local database consistent. Teleport web and SSH access are interrupted during the app backup, and active SSH sessions disconnect. Use a separate route for maintenance that needs to stay connected during the backup.
+
+Protect backups as credentials. Test restoration with local or independent access available, and keep only one agent running with the restored identity.
+
 ## Recovery
 
 The internal watchdog on port 8099 checks launcher availability during retries. It does not verify the tunnel. Check registered app servers from the cluster every five minutes and alert on two missing samples or failed checks. Check end-to-end access separately. Network failures retry with a capped delay. For persistent failures check time, DNS, TLS, version skew and enrolment.
