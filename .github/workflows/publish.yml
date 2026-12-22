@@ -114,22 +114,22 @@ jobs:
         run: |
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           target="$IMAGE:$VERSION"
-          if ! docker buildx imagetools inspect --raw "$target" > existing.json 2> inspect.log; then
+          if ! docker buildx imagetools inspect --raw "$target" > /dev/null 2> inspect.log; then
             if ! grep -Eiq 'not found|manifest unknown' inspect.log; then
               cat inspect.log >&2
               exit 1
             fi
             docker buildx imagetools create \
-              --annotation "index:org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-              --annotation "index:org.opencontainers.image.revision=$GITHUB_SHA" \
-              --annotation "index:org.opencontainers.image.version=$VERSION" \
               --tag "$target" \
               "$IMAGE:build-$GITHUB_RUN_ID-amd64" \
               "$IMAGE:build-$GITHUB_RUN_ID-arm64"
           fi
-          docker buildx imagetools inspect --raw "$target" |
-            jq -e --arg revision "$GITHUB_SHA" '
-              .annotations["org.opencontainers.image.revision"] == $revision and
-              ([.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort)
-              == ["amd64", "arm64"]
+          docker buildx imagetools inspect --format '{{json .Image}}' "$target" |
+            jq -e --arg revision "$GITHUB_SHA" --arg version "$VERSION" '
+              [.[] | select(.os == "linux")] as $images |
+              ([$images[].architecture] | sort) == ["amd64", "arm64"] and
+              all($images[];
+                .config.Labels["org.opencontainers.image.revision"] == $revision and
+                .config.Labels["org.opencontainers.image.version"] == $version
+              )
             '
