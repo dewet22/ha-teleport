@@ -42,7 +42,7 @@ For the **Home Assistant dashboard**, configure trusted proxies before enabling 
 <details>
 <summary>Install as a local app</summary>
 
-Copy the entire `teleport` directory to `/addons/teleport` on HAOS, reload the app store, then install **Teleport** from Local apps. Choose one installation method and keep it. Switching repositories changes the Supervisor app identity.
+Copy the entire `teleport` directory to `/addons/teleport` on HAOS. Remove the `image` line from its local `config.yaml` to build from source, then reload the app store and install **Teleport** from Local apps. Choose one installation method and keep it. Switching repositories changes the Supervisor app identity.
 
 </details>
 
@@ -80,3 +80,9 @@ For a new installation, register a private GitHub App and install it only on the
 In **Settings → Secrets and variables → Actions**, enter the GitHub App’s **Client ID** as the variable `RENOVATE_APP_CLIENT_ID` and its generated PEM as the secret `RENOVATE_APP_PRIVATE_KEY`. The workflow mints a short-lived token scoped to the current repository on each run.
 
 In **Actions → Renovate → Run workflow**, leave **Dry run** selected the first time to verify authentication and preview updates. Clear it to open pull requests immediately, or wait for the next scheduled run.
+
+### Publishing app images
+
+With the app manifest’s `image` setting enabled, Home Assistant pulls the prebuilt AMD64 or ARM64 image from `ghcr.io/dewet22/ha-teleport`, using the full app version as the tag. The [Publish app image workflow](.github/workflows/publish.yml) builds and smoke-tests each architecture on a native runner before publishing the version tag. A published version tag stays tied to its source commit.
+
+For a new version, push a candidate branch and run **Actions → Publish app image → Run workflow** on that branch. Verify the version is available to anonymous pulls before fast-forwarding the app store’s default branch to that same commit. A manifest update pushed directly to `main` also starts a build, so the version may appear in Home Assistant before its image is ready. The first GHCR package starts private. Set its visibility to **Public** in the package settings before enabling registry pulls in the app manifest. Tag the exact tested commit to publish the GitHub release. The image workflow also runs on version tags.
