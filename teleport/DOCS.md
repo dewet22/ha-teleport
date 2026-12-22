@@ -53,6 +53,32 @@ Teleport supplies forwarded headers. Review [Core reverse proxy configuration](h
 
 Enable web_enabled and open the site in Teleport. Keep HA authentication enabled. Test login, dashboard updates over WebSockets and logout after container recreation. Direct HTTPS upstreams and Companion App login are outside the tested scope.
 
+## REST diagnostics in Home Assistant
+
+Add this example to `configuration.yaml` under the existing `rest:` key, or create that key if needed. Replace `REPOSITORY_ID-teleport` with the app's internal hostname. Find its ID with `ha addons list` and replace underscores with hyphens. For a local installation the hostname is `local-teleport`.
+
+```yaml
+rest:
+  - resource: http://REPOSITORY_ID-teleport:8099/status
+    scan_interval: 30
+    timeout: 5
+    binary_sensor:
+      - name: Teleport agent ready
+        unique_id: ha_teleport_agent_ready
+        value_template: "{{ value_json.ready }}"
+    sensor:
+      - name: Teleport agent restarts
+        unique_id: ha_teleport_agent_restarts
+        value_template: "{{ value_json.restarts }}"
+      - name: Teleport agent version
+        unique_id: ha_teleport_agent_version
+        value_template: "{{ value_json.version }}"
+```
+
+[Check the configuration](https://www.home-assistant.io/docs/configuration/) and restart Core when convenient to load the entities. The app serves this endpoint over the Supervisor network with no published port or Home Assistant API token. A single REST request updates all three entities.
+
+Readiness reports Teleport's own agent check. It can lag a connection failure and does not check whether a remote client can load the HA frontend or open an SSH session. Restarts count replacement processes launched since the app container started. If the launcher is down, polling fails and the REST entities become unavailable. Keep end-to-end remote access monitoring separate from these diagnostics.
+
 ## Recovery
 
 The internal watchdog on port 8099 checks launcher availability during retries. It does not verify the tunnel. Check registered app servers from the cluster every five minutes and alert on two missing samples or failed checks. Check end-to-end access separately. Network failures retry with a capped delay. For persistent failures check time, DNS, TLS, version skew and enrolment.

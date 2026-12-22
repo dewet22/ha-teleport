@@ -3,6 +3,7 @@
 set -eu
 image=${1:-ha-teleport:local}
 read -r _ tools _ < teleport/Dockerfile
+agent_version=$(sed -n 's/^FROM .*teleport-distroless:\([^@]*\)@.*/\1/p' teleport/Dockerfile)
 lab="ha-teleport-test-$$"
 dir=$(mktemp -d)
 echo "Temporary lab at $dir"
@@ -68,6 +69,8 @@ start_agent() {
   timeout 60 docker logs -f "$lab-agent" 2>&1 | grep -m1 'All applications successfully started' >/dev/null
   docker run --rm --network "$lab" "$tools" wget -q -T 5 -O - "http://$lab-agent:8099/health"
   wait_for_apps
+  docker run --rm --network "$lab" "$tools" wget -q -T 5 -O - "http://$lab-agent:8099/status" > "$dir/status.json"
+  jq -e --arg version "$agent_version" '.ready == true and .version == $version and .restarts == 0' "$dir/status.json"
   if docker logs "$lab-agent" 2>&1 | grep -Eq 'abc123456789abc123456789abc12345|invalid-retained-token'; then
     echo "token in log" >&2
     exit 1

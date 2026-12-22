@@ -17,7 +17,7 @@ The first three numbers match the embedded Teleport release exactly. The fourth 
 | App | Agent | Reason |
 | --- | --- | --- |
 | 19.0.3.0 | 19.0.3 | Initial package |
-| 19.0.3.1 | 19.0.3 | Example packaging fix |
+| 19.0.3.1 | 19.0.3 | REST diagnostics |
 | 19.0.4.0 | 19.0.4 | Example upstream patch |
 
 [Teleport upgrade order](https://goteleport.com/docs/upgrading/overview/) is Auth, then Proxy, then agents. Keep this app's agent at or below your oldest serving Proxy. A Proxy supports agents one major behind. For example, 19.x can serve 18.x, but 18.x cannot serve 19.x. Upgrade one major at a time. Version compatibility does not extend upstream security support.

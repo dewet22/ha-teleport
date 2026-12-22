@@ -11,11 +11,16 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
 
-const state = "/data/teleport"
+const (
+	state           = "/data/teleport"
+	agentBinary     = "/usr/local/bin/teleport"
+	diagnosticsAddr = "127.0.0.1:8100"
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -81,7 +86,7 @@ func run() error {
 	if err = os.WriteFile(path, config, 0600); err != nil {
 		return err
 	}
-	args := []string{"start", "--config=" + path}
+	args := []string{"start", "--config=" + path, "--diag-addr=" + diagnosticsAddr}
 	if o.Token != "" {
 		secret := filepath.Join(dir, "token")
 		if err = os.WriteFile(secret, []byte(o.Token), 0600); err != nil {
@@ -91,23 +96,18 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
-	// The watchdog tests the supervisor loop. Upstream availability is monitored separately.
+	var restarts atomic.Uint64
+	handler := statusHandler("http://"+diagnosticsAddr+"/readyz", agentVersion(ctx), &restarts)
 	go func() {
-		srv := http.Server{Addr: ":8099", ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/health" {
-				w.WriteHeader(404)
-				return
-			}
-			w.WriteHeader(200)
-		})}
+		srv := http.Server{Addr: ":8099", ReadHeaderTimeout: 5 * time.Second, Handler: handler}
 		if err := srv.ListenAndServe(); err != nil {
 			log.Print(err)
 			stop()
 		}
 	}()
 	delay := time.Second
-	for ctx.Err() == nil {
-		cmd := exec.CommandContext(ctx, "/usr/local/bin/teleport", args...)
+	for attempt := uint64(0); ctx.Err() == nil; attempt++ {
+		cmd := exec.CommandContext(ctx, agentBinary, args...)
 		cmd.Env = []string{"HOME=" + dir, "TELEPORT_TOOLS_VERSION=off", "PATH=/usr/local/bin:/usr/bin"}
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
@@ -117,6 +117,7 @@ func run() error {
 		if err = cmd.Start(); err != nil {
 			return err
 		}
+		restarts.Store(attempt)
 		err = cmd.Wait()
 		if ctx.Err() != nil {
 			break
