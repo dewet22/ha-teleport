@@ -18,7 +18,7 @@
     {
       "matchPackageNames": ["public.ecr.aws/gravitational/teleport-distroless"],
       "versioning": "semver",
-      "allowedVersions": "19.0.x",
+      "allowedVersions": "19.x",
       "groupName": "Teleport agent and app version"
     },
     {

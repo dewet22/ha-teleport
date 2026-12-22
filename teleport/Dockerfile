@@ -3,7 +3,7 @@ WORKDIR /src
 COPY go.mod *.go ./
 RUN CGO_ENABLED=0 go build -trimpath -o /launcher .
 
-FROM public.ecr.aws/gravitational/teleport-distroless:19.0.3@sha256:2c3bc37066667772c73f65062d938ecb20fcaf765b69c1e0817b0d89ed2277e7
+FROM public.ecr.aws/gravitational/teleport-distroless:19.1.0@sha256:c2261ff31850b41b68be19b1396ab3df7df330fec7a562e7a38b70bcc2ec05a5
 COPY --from=build /launcher /launcher
 USER 0
 ENTRYPOINT ["/launcher"]

@@ -55,7 +55,7 @@ The first three numbers match the embedded Teleport release exactly. The fourth 
 | 19.0.3.0 | 19.0.3 | Initial package |
 | 19.0.3.1 | 19.0.3 | REST diagnostics |
 | 19.0.3.2 | 19.0.3 | Cold backups |
-| 19.0.4.0 | 19.0.4 | Example upstream patch |
+| 19.1.0.0 | 19.1.0 | Teleport 19.1 upgrade |
 
 [Teleport upgrade order](https://goteleport.com/docs/upgrading/overview/) is Auth, then Proxy, then agents. Keep this app's agent at or below your oldest serving Proxy. A Proxy supports agents one major behind. For example, 19.x can serve 18.x, but 18.x cannot serve 19.x. Upgrade one major at a time. Version compatibility does not extend upstream security support.
 
@@ -69,7 +69,7 @@ Copy [the English field labels and help text](teleport/translations/en.yaml) to 
 
 Run `cd teleport && go test ./... && go vet ./...`. From the repository root build with `docker build -t ha-teleport:local teleport`. Run `tests/smoke.sh` with Docker, OpenSSL 3, jq and GNU timeout. It creates an isolated test cluster, checks both registered apps and watchdog availability and restarts the agent first with an invalid saved token and then without one. The launcher uses the Go standard library. The runtime inherits the official distroless image. Both bases are pinned by digest.
 
-Renovate tracks the build toolchain and groups the Teleport image and manifest update within 19.0.x. Review every change. When moving to a new minor or major, preserve the old line on a maintenance branch such as `release/19.0`, then change the allowed range, image tag and digest, manifest version and changelog together. Configure Renovate's base branches explicitly when maintaining multiple lines. For a rebuild without a Teleport version change, increment only the final component manually, including digest-only rebuilds. Tag each release with the full app version prefixed by `v`. A merged dependency change alone does not publish an HA update.
+Renovate tracks the build toolchain and groups the Teleport image and manifest update within the current major version (19.x). Review minor and patch PRs and check cluster compatibility before deploying them. For a new major, change the allowed range, image tag and digest, manifest version and changelog together. Use a release branch with its own range if an older line needs ongoing maintenance. For a rebuild without a Teleport version change, increment only the final component manually, including digest-only rebuilds. Tag each release with the full app version prefixed by `v`. A merged dependency change alone does not publish an HA update.
 
 ### Scheduled Renovate
 

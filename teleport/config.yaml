@@ -1,7 +1,7 @@
 name: Teleport
 slug: teleport
 description: Publish Home Assistant and Advanced SSH through Teleport Application Access
-version: "19.0.3.2"
+version: "19.1.0.0"
 url: https://github.com/dewet22/ha-teleport
 arch:
   - aarch64

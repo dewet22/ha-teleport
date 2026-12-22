@@ -1,3 +1,7 @@
+# 19.1.0.0
+
+Bundle Teleport 19.1.0. Upgrade the Teleport control plane before updating the app. A Docker upgrade test on ARM64 and AMD64 verified that the agent reused its identity and registered both applications without a new token.
+
 # 19.0.3.2
 
 Use cold backups so Home Assistant stops Teleport before archiving its identity and local database. Home Assistant starts the app again after its portion of the backup.

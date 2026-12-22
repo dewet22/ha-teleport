@@ -35,15 +35,16 @@ func TestReleaseLine(t *testing.T) {
 	if err := json.Unmarshal([]byte(read("../renovate.json")), &cfg); err != nil {
 		t.Fatal(err)
 	}
-	line := image[1][:strings.LastIndex(image[1], ".")]
-	if cfg.PackageRules[0].AllowedVersions != line+".x" {
-		t.Fatal("wrong Renovate release line")
+	major, _, _ := strings.Cut(image[1], ".")
+	if cfg.PackageRules[0].AllowedVersions != major+".x" {
+		t.Fatal("Renovate must allow updates within the bundled Teleport major version")
 	}
 	manager := cfg.CustomManagers[0]
 	match := regexp.MustCompile(manager.MatchStrings[0])
 	sample := `version: "` + image[1] + `.12"`
-	next := strings.ReplaceAll(manager.AutoReplaceStringTemplate, "{{{newValue}}}", line+".99")
-	if match.FindString(sample) != sample || match.FindStringSubmatch(sample)[1] != image[1] || match.ReplaceAllString(sample, next) != `version: "`+line+`.99.0"` {
+	minorUpdate := major + ".99.0"
+	next := strings.ReplaceAll(manager.AutoReplaceStringTemplate, "{{{newValue}}}", minorUpdate)
+	if match.FindString(sample) != sample || match.FindStringSubmatch(sample)[1] != image[1] || match.ReplaceAllString(sample, next) != `version: "`+minorUpdate+`.0"` {
 		t.Fatal("Renovate must reset the app revision on upstream changes")
 	}
 }
