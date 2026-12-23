@@ -25,5 +25,14 @@ jobs:
             sh -ec 'test -z "$(gofmt -l *.go)" && go test ./... && go vet ./...'
       - name: Build and verify enrolment
         run: |
-          docker build -t ha-teleport:local teleport
+          # public.ecr.aws rate-limits anonymous pulls per runner IP.
+          for attempt in 1 2 3; do
+            if docker build -t ha-teleport:local teleport; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]]; then
+              exit 1
+            fi
+            sleep "$((attempt * 20))"
+          done
           tests/smoke.sh

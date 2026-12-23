@@ -49,8 +49,6 @@ jobs:
   build:
     needs: prepare
     strategy:
-      # Serialize uploads to the same GHCR package to avoid concurrent blob writes.
-      max-parallel: 1
       matrix:
         include:
           - runner: ubuntu-24.04
@@ -66,6 +64,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Set up BuildKit
+        run: docker buildx create --use --driver docker-container --name publish
       - name: Build and verify enrolment
         env:
           IMAGE: ${{ needs.prepare.outputs.image }}
@@ -73,22 +73,37 @@ jobs:
           ARCH: ${{ matrix.arch }}
         run: |
           image="$IMAGE:build-$GITHUB_RUN_ID-$ARCH"
-          docker build \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.version=$VERSION" \
-            -t "$image" teleport
+          # public.ecr.aws rate-limits anonymous pulls per runner IP.
+          for attempt in 1 2 3; do
+            if docker buildx build --load \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "org.opencontainers.image.version=$VERSION" \
+              -t "$image" teleport; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]]; then
+              exit 1
+            fi
+            sleep "$((attempt * 20))"
+          done
           tests/smoke.sh "$image"
       - name: Push tested architecture
         env:
           IMAGE: ${{ needs.prepare.outputs.image }}
+          VERSION: ${{ needs.prepare.outputs.version }}
           ARCH: ${{ matrix.arch }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           image="$IMAGE:build-$GITHUB_RUN_ID-$ARCH"
+          # BuildKit pushes the tested build from its cache, with provenance and an SBOM.
           for attempt in 1 2 3; do
-            if docker push "$image"; then
+            if docker buildx build --push --provenance=mode=max --sbom=true \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "org.opencontainers.image.version=$VERSION" \
+              -t "$image" teleport; then
               exit 0
             fi
             if [[ "$attempt" == 3 ]]; then
