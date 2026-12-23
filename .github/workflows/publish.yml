@@ -66,29 +66,7 @@ jobs:
           persist-credentials: false
       - name: Set up BuildKit
         run: docker buildx create --use --driver docker-container --name publish
-      - name: Build and verify enrolment
-        env:
-          IMAGE: ${{ needs.prepare.outputs.image }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-          ARCH: ${{ matrix.arch }}
-        run: |
-          image="$IMAGE:build-$GITHUB_RUN_ID-$ARCH"
-          # public.ecr.aws rate-limits anonymous pulls per runner IP.
-          for attempt in 1 2 3; do
-            if docker buildx build --load \
-              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-              --label "org.opencontainers.image.version=$VERSION" \
-              -t "$image" teleport; then
-              break
-            fi
-            if [[ "$attempt" == 3 ]]; then
-              exit 1
-            fi
-            sleep "$((attempt * 20))"
-          done
-          tests/smoke.sh "$image"
-      - name: Push tested architecture
+      - name: Build and push the candidate image
         env:
           IMAGE: ${{ needs.prepare.outputs.image }}
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -97,22 +75,31 @@ jobs:
         run: |
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           image="$IMAGE:build-$GITHUB_RUN_ID-$ARCH"
-          # BuildKit pushes the tested build from its cache, with provenance and an SBOM.
+          # Retries cover public.ecr.aws rate limits on the base image and
+          # intermittent GHCR upload errors; BuildKit reuses its cache.
           for attempt in 1 2 3; do
             if docker buildx build --push --provenance=mode=max --sbom=true \
+              --metadata-file build.json \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               --label "org.opencontainers.image.version=$VERSION" \
               -t "$image" teleport; then
-              exit 0
+              break
             fi
             if [[ "$attempt" == 3 ]]; then
-              echo "Image push failed after $attempt attempts" >&2
+              echo "Image build or push failed after $attempt attempts" >&2
               exit 1
             fi
-            echo "Image push failed, retrying (attempt $((attempt + 1)) of 3)" >&2
-            sleep "$((attempt * 5))"
+            echo "Image build or push failed, retrying (attempt $((attempt + 1)) of 3)" >&2
+            sleep "$((attempt * 20))"
           done
+      - name: Verify enrolment with the pushed image
+        env:
+          IMAGE: ${{ needs.prepare.outputs.image }}
+        run: |
+          pushed="$IMAGE@$(jq -r '."containerimage.digest"' build.json)"
+          docker pull "$pushed"
+          tests/smoke.sh "$pushed"
 
   publish:
     needs: [prepare, build]
