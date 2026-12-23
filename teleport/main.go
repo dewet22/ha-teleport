@@ -30,16 +30,13 @@ func main() {
 }
 
 // checkPin refuses a proxy_server that differs from the one the agent enrolled
-// with. Teleport writes host_uuid only once it has joined, so before that any
-// pin is stale (earlier versions pinned the first attempt) and the address can
-// still be corrected. An enrolled agent without a pin is pinned now.
+// with. Teleport writes host_uuid only once it has joined. Until then each start
+// records the address it is about to try, replacing any earlier attempt, so the
+// address can still be corrected and the pin always matches the one that joined.
 func checkPin(dir, proxy string) error {
 	pin := filepath.Join(dir, "ha-proxy")
 	if !enrolled(dir) {
-		if err := os.Remove(pin); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		return nil
+		return writeAtomic(pin, proxy)
 	}
 	previous, err := os.ReadFile(pin)
 	if errors.Is(err, os.ErrNotExist) {
@@ -122,9 +119,6 @@ func run() error {
 			stop()
 		}
 	}()
-	if !enrolled(state) {
-		go pinOnEnrolment(ctx, state, o.Proxy, time.Second)
-	}
 	delay := time.Second
 	for attempt := uint64(0); ctx.Err() == nil; attempt++ {
 		cmd := exec.CommandContext(ctx, agentBinary, args...)
@@ -154,22 +148,6 @@ func run() error {
 		delay = min(delay*2, 30*time.Second)
 	}
 	return nil
-}
-
-// pinOnEnrolment records proxy_server as soon as the agent first joins.
-func pinOnEnrolment(ctx context.Context, dir, proxy string, interval time.Duration) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for !enrolled(dir) {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
-	if err := writeAtomic(filepath.Join(dir, "ha-proxy"), proxy); err != nil {
-		log.Printf("could not record proxy_server: %v", err)
-	}
 }
 
 func writeAtomic(path, data string) error {

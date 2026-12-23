@@ -1,14 +1,11 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func defaults() options {
@@ -125,13 +122,25 @@ func TestPinAllowsCorrectionBeforeEnrolment(t *testing.T) {
 	if err := checkPin(dir, "proxy.example.org:443"); err != nil {
 		t.Fatalf("correction rejected before enrolment: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "ha-proxy")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("stale pin kept")
+}
+
+// The attempted proxy is recorded before Teleport starts, so whichever address
+// the agent joins with is the one enforced afterwards, however it was stopped.
+func TestPinFollowsTheAddressThatEnrolled(t *testing.T) {
+	dir := t.TempDir()
+	if err := checkPin(dir, "a:443"); err != nil {
+		t.Fatal(err)
+	}
+	enrol(t, dir) // Teleport joined via a:443, then the app stopped.
+	if err := checkPin(dir, "b:443"); err == nil {
+		t.Fatal("changed proxy accepted after enrolment")
+	}
+	if err := checkPin(dir, "a:443"); err != nil {
+		t.Fatalf("enrolled proxy rejected: %v", err)
 	}
 }
 
-// An enrolled agent without a pin, for example after a stop before the pin was
-// written, is pinned at startup rather than left unguarded.
+// An enrolled agent without a pin is pinned at startup rather than left unguarded.
 func TestPinWrittenAtStartupWhenEnrolled(t *testing.T) {
 	dir := t.TempDir()
 	enrol(t, dir)
@@ -141,26 +150,5 @@ func TestPinWrittenAtStartupWhenEnrolled(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(dir, "ha-proxy"))
 	if err != nil || string(data) != "a:443" {
 		t.Fatalf("enrolled agent not pinned: %q, %v", data, err)
-	}
-}
-
-func TestPinWrittenOnEnrolment(t *testing.T) {
-	dir := t.TempDir()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	done := make(chan struct{})
-	go func() {
-		pinOnEnrolment(ctx, dir, "a:443", 10*time.Millisecond)
-		close(done)
-	}()
-	time.Sleep(50 * time.Millisecond)
-	if _, err := os.Stat(filepath.Join(dir, "ha-proxy")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("pinned before enrolment")
-	}
-	enrol(t, dir)
-	<-done
-	data, err := os.ReadFile(filepath.Join(dir, "ha-proxy"))
-	if err != nil || string(data) != "a:443" {
-		t.Fatalf("pin not written on enrolment: %q, %v", data, err)
 	}
 }

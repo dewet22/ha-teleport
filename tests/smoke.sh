@@ -60,10 +60,6 @@ docker run -d --name "$lab-agent" --network "$lab" \
 sleep 5
 docker stop "$lab-agent" >/dev/null
 docker rm "$lab-agent" >/dev/null
-if read_pin >/dev/null; then
-  echo "proxy_server pinned before enrolment" >&2
-  exit 1
-fi
 # Versions up to 19.1.0.1 pinned the first attempt; such a stale pin must not block the correction.
 docker run --rm -v "$dir/data:/data" "$tools" \
   sh -c 'printf typo.test:443 > /data/teleport/ha-proxy && chown 65532:65532 /data/teleport/ha-proxy'
