@@ -4,8 +4,9 @@ configuration:
     name: Teleport proxy
     description: >-
       Enter the proxy hostname and port, for example teleport.example.org:443.
-      Omit https:// and any path. The app saves this address on the first
-      enrolment attempt.
+      Omit https:// and any path. The app keeps this address once it has
+      joined the cluster. After that, changing it requires reinstalling the
+      app, which deletes its saved identity.
   name:
     name: Application name
     description: >-

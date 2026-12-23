@@ -1,11 +1,17 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func defaults() options {
@@ -89,16 +95,56 @@ func TestRejectInvalid(t *testing.T) {
 
 func TestPin(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "proxy")
-	for range 2 {
-		if err := pinProxy(path, "a:443"); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.WriteFile(path, []byte("a:443"), 0600); err != nil {
+		t.Fatal(err)
 	}
-	if err := pinProxy(path, "b:443"); err == nil {
+	if err := checkPin(path, "a:443"); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkPin(path, "b:443"); err == nil {
 		t.Fatal("proxy change accepted")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil || string(data) != "a:443" {
 		t.Fatal("original proxy lost")
+	}
+}
+
+// A mistyped proxy_server must stay correctable until the agent has enrolled.
+func TestPinAllowsCorrectionBeforeEnrolment(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "proxy")
+	if err := checkPin(path, "typo.example.org:443"); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkPin(path, "proxy.example.org:443"); err != nil {
+		t.Fatalf("correction rejected before enrolment: %v", err)
+	}
+}
+
+func TestPinWrittenOnceReady(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "proxy")
+	var ready atomic.Bool
+	probe := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if !ready.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	defer probe.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		pinWhenReady(ctx, probe.URL, path, "a:443", 10*time.Millisecond)
+		close(done)
+	}()
+	time.Sleep(50 * time.Millisecond)
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("pinned before the agent was ready")
+	}
+	ready.Store(true)
+	<-done
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "a:443" {
+		t.Fatalf("pin not written once ready: %q, %v", data, err)
 	}
 }

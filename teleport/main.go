@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"math/rand/v2"
 	"net/http"
@@ -28,16 +29,19 @@ func main() {
 	}
 }
 
-func pinProxy(path, proxy string) error {
+// checkPin refuses a proxy_server that differs from the one the agent enrolled
+// with. Nothing is pinned until enrolment succeeds, so a mistyped first attempt
+// can still be corrected through the app options.
+func checkPin(path, proxy string) error {
 	previous, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return os.WriteFile(path, []byte(proxy), 0600)
+		return nil
 	}
 	if err != nil {
 		return err
 	}
 	if string(previous) != proxy {
-		return errors.New("proxy_server differs from saved identity, explicit re-enrolment required")
+		return fmt.Errorf("proxy_server %q differs from %q, the proxy this app enrolled with; restore it, or reinstall the app to enrol with a new proxy (see Recovery in the documentation)", proxy, previous)
 	}
 	return nil
 }
@@ -74,7 +78,7 @@ func run() error {
 	if _, err = os.Stat(state + "/host_uuid"); errors.Is(err, os.ErrNotExist) && o.Token == "" {
 		return errors.New("first enrolment requires join_token")
 	}
-	if err = pinProxy(state+"/ha-proxy", o.Proxy); err != nil {
+	if err = checkPin(state+"/ha-proxy", o.Proxy); err != nil {
 		return err
 	}
 	dir, err := os.MkdirTemp("/dev/shm", "teleport-")
@@ -105,6 +109,9 @@ func run() error {
 			stop()
 		}
 	}()
+	if _, err = os.Stat(state + "/ha-proxy"); errors.Is(err, os.ErrNotExist) {
+		go pinWhenReady(ctx, "http://"+diagnosticsAddr+"/readyz", state+"/ha-proxy", o.Proxy, time.Second)
+	}
 	delay := time.Second
 	for attempt := uint64(0); ctx.Err() == nil; attempt++ {
 		cmd := exec.CommandContext(ctx, agentBinary, args...)
@@ -134,4 +141,40 @@ func run() error {
 		delay = min(delay*2, 30*time.Second)
 	}
 	return nil
+}
+
+// pinWhenReady records proxy_server once the agent first reports ready, which
+// it only does after joining the cluster.
+func pinWhenReady(ctx context.Context, readyURL, path, proxy string, interval time.Duration) {
+	client := &http.Client{Timeout: 2 * time.Second}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, readyURL, nil)
+		if err != nil {
+			return
+		}
+		if resp, err := client.Do(req); err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				if err = writeAtomic(path, proxy); err != nil {
+					log.Printf("could not record proxy_server: %v", err)
+				}
+				return
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func writeAtomic(path, data string) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(data), 0600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }

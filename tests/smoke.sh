@@ -48,6 +48,22 @@ PROXY
 
 docker run -d --name "$lab-proxy" --network "$lab" --network-alias proxy.test \
   -v "$dir:/lab:ro" --entrypoint /usr/local/bin/teleport "$image" start -c /lab/proxy.yaml >/dev/null
+read_pin() {
+  docker run --rm -v "$dir/data:/data:ro" "$tools" cat /data/teleport/ha-proxy 2>/dev/null
+}
+# A mistyped proxy_server must not be pinned, so the owner can correct it.
+cat > "$dir/data/options.json" <<'OPTIONS'
+{"proxy_server":"typo.test:443","name":"ha-test","host":"homeassistant","http_port":8123,"web_enabled":true,"ssh_port":22,"join_token":"abc123456789abc123456789abc12345"}
+OPTIONS
+docker run -d --name "$lab-agent" --network "$lab" \
+  -v "$dir/data:/data" -v "$dir/cert:/etc/ssl/certs/ca-certificates.crt:ro" "$image" >/dev/null
+sleep 5
+docker stop "$lab-agent" >/dev/null
+docker rm "$lab-agent" >/dev/null
+if read_pin >/dev/null; then
+  echo "proxy_server pinned before enrolment" >&2
+  exit 1
+fi
 cat > "$dir/data/options.json" <<'OPTIONS'
 {"proxy_server":"proxy.test:443","name":"ha-test","host":"homeassistant","http_port":8123,"web_enabled":true,"ssh_port":22,"join_token":"abc123456789abc123456789abc12345"}
 OPTIONS
@@ -78,6 +94,11 @@ start_agent() {
   fi
 }
 start_agent
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+  if [ "$(read_pin)" = proxy.test:443 ]; then break; fi
+  if [ "$attempt" = 10 ]; then echo "proxy_server not pinned after enrolment" >&2; exit 1; fi
+  sleep 1
+done
 docker stop "$lab-agent" >/dev/null
 docker rm "$lab-agent" >/dev/null
 # An unusable token must not prevent a restart with an enrolled identity.
@@ -90,4 +111,4 @@ cat > "$dir/data/options.json" <<'OPTIONS'
 {"proxy_server":"proxy.test:443","name":"ha-test","host":"homeassistant","http_port":8123,"web_enabled":true,"ssh_port":22}
 OPTIONS
 start_agent
-echo "Registration and restarts with an invalid token and no token passed"
+echo "Proxy correction before enrolment, registration and restarts with an invalid token and no token passed"

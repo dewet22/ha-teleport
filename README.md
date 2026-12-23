@@ -37,7 +37,7 @@ For the **Home Assistant dashboard**, configure trusted proxies before enabling 
 
 - **Diagnostics** — Add readiness, restart count and Teleport version to your HA dashboard using the built-in REST integration. [REST configuration](teleport/DOCS.md#rest-diagnostics-in-home-assistant)
 - **Backups** — Home Assistant briefly stops Teleport while backing up its state. Active SSH sessions disconnect. [Backup behaviour](teleport/DOCS.md#backups)
-- **Recovery** — Advanced SSH can remain reachable while Core is down, provided Supervisor, networking and the SSH server are healthy. A separate route lets you recover even if Teleport is down. [Recovery guide](teleport/DOCS.md#recovery)
+- **Recovery** — SSH access through this app does not depend on Home Assistant Core, so it can keep working while Core is down, as long as this app, Supervisor and your SSH server are running. The guide covers troubleshooting and changing the proxy. [Recovery guide](teleport/DOCS.md#recovery)
 
 <details>
 <summary>Install as a local app</summary>

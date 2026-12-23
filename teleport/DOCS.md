@@ -1,14 +1,16 @@
 # Teleport Application Access
 
+This app runs the Teleport Application Service on Home Assistant OS. It connects out to your Teleport cluster and publishes the Home Assistant dashboard, an existing SSH server, or both, as Teleport applications. No router port forwarding is needed.
+
 ## Before starting
 
-Use a Teleport cluster with Application Access, working application DNS and TLS, and a multiplexed Proxy reachable from the app. Keep the agent version at or below your Proxy version. The first three fields of the app version identify the agent. Leave automatic updates off until you can coordinate them with cluster maintenance.
+You need a Teleport cluster with Application Access enabled, working application DNS and TLS, and a Proxy that this app can reach. The app's agent must not be newer than your Proxy: the first three numbers of the app version are the bundled Teleport version. Leave automatic updates off so that you can upgrade the cluster first.
 
-For SSH, install and configure Advanced SSH separately. Confirm public key login, the listening port, the server host key and HA CLI permissions locally. Restrict its listener at the network boundary, including IPv6. No WAN port forward is required. Keep protection mode enabled on the Teleport app.
+For SSH access, install and configure an SSH server such as Advanced SSH first. Check locally that key-based login works, and note its port and host key fingerprint. The SSH server does not need to be exposed outside your network.
 
 ## Configure
 
-Start with SSH alone. Replace the example proxy and site name and supply a short-lived token issued for the App role in the target cluster.
+Start with SSH alone. Replace the example proxy and name, and supply a short-lived join token for the App role in your cluster.
 
 ```yaml
 proxy_server: teleport.example.org:443
@@ -22,40 +24,42 @@ join_token: REPLACE_WITH_SHORT_LIVED_TOKEN
 
 | Option | Meaning |
 | --- | --- |
-| proxy_server | Lower-case DNS name and port. Use the same address on every start. The launcher records it on the first attempt |
-| name | Unique lower-case DNS label of up to 59 characters. Also the site label |
-| host | Single local DNS label or private IPv4 address shared by both targets |
-| web_enabled | Expose Core over local HTTP after reviewing proxy trust |
-| http_port | Plain HTTP port on the trusted local network, normally 8123 |
-| ssh_port | Omit to disable TCP access. Enable at least one route |
-| join_token | Masked bootstrap token for first enrolment. Clearing it afterwards is optional |
+| proxy_server | Your Teleport Proxy's DNS name and port, in lower case. The app keeps this address once it has joined the cluster. Until then you can correct it here; afterwards, changing it means re-enrolling (see [Recovery](#recovery)). |
+| name | A unique lower-case name of up to 59 characters. It becomes the web app's name and the `site` label; the SSH app adds `-ssh`. |
+| host | The local hostname or private IPv4 address of Home Assistant. Both routes use it. |
+| web_enabled | Publish the Home Assistant frontend. Read [Optional web access](#optional-web-access) first. |
+| http_port | Home Assistant's local HTTP port, normally 8123. |
+| ssh_port | The SSH server's port. Leave it empty to turn SSH access off. At least one of web or SSH must be on. |
+| join_token | A short-lived token, used only for the first enrolment. The field is masked. |
 
-1. Create a token with `tctl tokens add --type=app --ttl=10m` on an authorised administration machine. Keep it out of tickets, logs and backups.
-2. Save the options and start the app. Check the logs, then verify registration with `tsh apps ls` as an authorised user.
-3. The agent now uses its saved identity. You can leave the token in the form. No restart is required. The App token created above can enrol multiple agents before expiry. Let it expire or revoke it in Teleport to prevent reuse. Clearing the field only removes the saved option. Supervisor stores masked values on disk and backups may include them.
-4. Enable Start on boot and Watchdog. The launcher drops to UID 65532 and keeps identity under `/data/teleport`. Protect encrypted backups like credentials. Never run two copies of the same identity.
+1. Create a token with `tctl tokens add --type=app --ttl=10m`. Treat it like a password until it expires.
+2. Save the options and start the app. Check the log, then confirm the app appears in `tsh apps ls`.
+3. From now on the agent uses its saved identity, so the token is no longer needed. You can clear the field, but the token itself stays valid until it expires or you revoke it in Teleport. Supervisor keeps saved options on disk and in backups.
+4. Turn on Start on boot and Watchdog, and leave Protection mode on.
+
+The agent's identity is stored in the app's data folder. Run only one copy of it at a time.
 
 ## Authorise and connect
 
-Grant access using both app labels. For the example, use `site=ha-uk` and `service=ssh` for operators, and `site=ha-uk` and `service=web` for web users. Audit other roles for wildcard access. Test with an account that must be denied SSH.
+Each app carries two labels: `site` (the name you chose) and `service` (`web` or `ssh`). Use them in Teleport roles to grant web and SSH access separately. For the example, give operators `site=ha-uk` and `service=ssh`, and dashboard users `site=ha-uk` and `service=web`. Check that no existing role grants access through wildcards, and test with an account that should be refused SSH.
 
-After logging into Teleport, run `tsh proxy app ha-uk-ssh`. In another terminal, substitute the printed local port and your SSH username.
+To connect over SSH, log in to Teleport and run `tsh proxy app ha-uk-ssh`. In another terminal, use the local port it prints and your SSH username:
 
 ```sh
 ssh -o HostKeyAlias=ha-uk -p PORT USER@127.0.0.1
 ```
 
-Check the host key against the trusted local fingerprint. TCP forwarding retains SSH authentication. Teleport cannot record the encrypted terminal session as a native SSH session.
+Check the host key against the fingerprint you noted earlier. Teleport carries the connection, and your SSH server still handles authentication. Because the session is encrypted end to end, Teleport cannot record it as a native SSH session.
 
 ## Optional web access
 
-Teleport supplies forwarded headers. Review [Core reverse proxy configuration](https://www.home-assistant.io/integrations/http/#reverse-proxies) before enabling the route. Enable forwarded header processing and trust only verified immediate proxy sources. Supervisor can change the app address. Trusting its subnet allows every app there to spoof client IPs, affecting logs, bans and IP-based access. Avoid IP-based authentication. If that boundary is unacceptable, keep the web route off. Never copy a guessed subnet.
+Teleport sends forwarded headers to Home Assistant, so Home Assistant has to be told to trust them. Read the [reverse proxy settings](https://www.home-assistant.io/integrations/http/#reverse-proxies) for the HTTP integration, turn on `use_x_forwarded_for`, and list only the address this app connects from in `trusted_proxies`. Be aware that Supervisor can change that address, and that trusting a whole subnet lets every app in it claim any client IP, which affects logs, IP bans and IP-based access. If that matters to you, leave the web route off.
 
-Enable web_enabled and open the site in Teleport. Keep HA authentication enabled. Test login, dashboard updates over WebSockets and logout after container recreation. Direct HTTPS upstreams and Companion App login are outside the tested scope.
+Then turn on `web_enabled` and open the app from Teleport. Keep Home Assistant's own login enabled. The app always connects to Home Assistant over plain HTTP on your local network; Teleport secures the connection from there to the user. Login, live dashboard updates and logout have been tested. Companion App login has not.
 
 ## REST diagnostics in Home Assistant
 
-Add this example to `configuration.yaml` under the existing `rest:` key, or create that key if needed. Replace `REPOSITORY_ID-teleport` with the app's internal hostname. Find its ID with `ha addons list` and replace underscores with hyphens. For a local installation the hostname is `local-teleport`.
+The app serves a small status endpoint on the Supervisor network. To show it in Home Assistant, add this under the `rest:` key in `configuration.yaml`, creating the key if needed. Replace `REPOSITORY_ID-teleport` with the app's hostname: find its ID with `ha addons list` and replace underscores with hyphens. For a local installation the hostname is `local-teleport`.
 
 ```yaml
 rest:
@@ -75,20 +79,32 @@ rest:
         value_template: "{{ value_json.version }}"
 ```
 
-[Check the configuration](https://www.home-assistant.io/docs/configuration/) and restart Core when convenient to load the entities. The app serves this endpoint over the Supervisor network with no published port or Home Assistant API token. A single REST request updates all three entities.
+[Check the configuration](https://www.home-assistant.io/docs/configuration/) and restart Home Assistant to load the entities. No published port or API token is needed.
 
-Readiness reports Teleport's own agent check. It can lag a connection failure and does not check whether a remote client can load the HA frontend or open an SSH session. Restarts count replacement processes launched since the app container started. If the launcher is down, polling fails and the REST entities become unavailable. Keep end-to-end remote access monitoring separate from these diagnostics.
+- **Ready** is Teleport's own readiness check. It can lag behind a lost connection, and it does not prove that a remote user can open the dashboard or an SSH session.
+- **Restarts** counts how often the launcher has restarted Teleport since the app started.
+- **Version** is the bundled Teleport version.
+
+If the app itself is stopped, the entities become unavailable.
 
 ## Backups
 
-Home Assistant stops the app before archiving its state and starts it again afterwards if it was running. This keeps the saved identity and local database consistent. Teleport web and SSH access are interrupted during the app backup, and active SSH sessions disconnect. Use a separate route for maintenance that needs to stay connected during the backup.
+Home Assistant stops the app while it backs up the app's data, then starts it again. This keeps the saved identity consistent. Web and SSH access through Teleport pause during that time, and open SSH sessions disconnect.
 
-Protect backups as credentials. Test restoration with local or independent access available, and keep only one agent running with the restored identity.
+Backups contain the agent's identity and may contain the join token, so protect them accordingly. After restoring a backup, make sure only one copy of the app is running with that identity.
 
 ## Recovery
 
-The internal watchdog on port 8099 checks launcher availability during retries. It does not verify the tunnel. Check registered app servers from the cluster every five minutes and alert on two missing samples or failed checks. Check end-to-end access separately. Network failures retry with a capped delay. For persistent failures check time, DNS, TLS, version skew and enrolment.
+The app's watchdog only checks that the launcher is running; it does not check the connection to Teleport. If Teleport is unreachable, the launcher keeps retrying with an increasing delay. For persistent failures, check the log for clock, DNS, TLS, version or enrolment errors.
 
-Maintain an independent route such as WireGuard to the SSH server. Allow only the recovery client and an explicitly authorised monitoring host to the SSH port. Alert on stale handshakes, missing metrics and a failed pinned host-key probe. Send a heartbeat outside the cluster. Log in over WireGuard from the actual recovery client monthly and before and after maintenance. Test with Core stopped, and test loss of Teleport. Both SSH routes depend on the same SSH app. A failed host can require local help.
+If you rely on Teleport for remote access to this Home Assistant, it is worth having another way in for when Teleport or this app is down. How you do that is up to you.
 
-If a proxy change or expired identity requires a clean join, first verify independent access and back up the app securely. Retire the old identity. With explicit authorisation uninstall the app including its data, reinstall the matching version, and enrol with a fresh token. This destroys local state. Rehearse recovery on a spare installation with Core unavailable before depending on it remotely. Do not expect Advanced SSH to have direct access to private app data.
+### Changing the proxy or re-enrolling
+
+The app refuses to start if `proxy_server` differs from the address it enrolled with, and the log names both. Restoring the original address is enough to start it again. To move to a different proxy, or to replace an expired identity:
+
+1. Make sure you can reach the machine another way, and take a backup.
+2. Remove the old agent from Teleport.
+3. Uninstall the app including its data, reinstall it, and enrol with a new token.
+
+Uninstalling deletes the app's saved identity. Versions up to 19.1.0.1 recorded the proxy before enrolment, so an install that first started with a mistyped address on one of those versions also needs these steps.
