@@ -57,6 +57,7 @@ The first three numbers match the embedded Teleport release exactly. The fourth 
 | 19.0.3.2 | 19.0.3 | Cold backups |
 | 19.1.0.0 | 19.1.0 | Teleport 19.1 upgrade |
 | 19.1.0.1 | 19.1.0 | Prebuilt images for Home Assistant |
+| 19.1.0.2 | 19.1.0 | Correctable proxy address before enrolment |
 
 [Teleport upgrade order](https://goteleport.com/docs/upgrading/overview/) is Auth, then Proxy, then agents. Keep this app's agent at or below your oldest serving Proxy. A Proxy supports agents one major behind. For example, 19.x can serve 18.x, but 18.x cannot serve 19.x. Upgrade one major at a time. Version compatibility does not extend upstream security support.
 

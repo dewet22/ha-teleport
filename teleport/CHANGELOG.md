@@ -1,3 +1,7 @@
+# 19.1.0.2
+
+You can now correct a mistyped Teleport proxy address in the app options until the agent first joins the cluster. Earlier versions saved the address on the first attempt, which left reinstalling as the only fix; a saved address from a failed first attempt is now discarded. After the agent has joined, changing the address still requires reinstalling, and the log names both addresses. The documentation is rewritten to focus on this app. The bundled Teleport agent remains 19.1.0.
+
 # 19.1.0.1
 
 Install prebuilt AMD64 and ARM64 images from GitHub Container Registry. The bundled Teleport agent remains 19.1.0.
