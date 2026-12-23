@@ -30,12 +30,20 @@ func main() {
 }
 
 // checkPin refuses a proxy_server that differs from the one the agent enrolled
-// with. Nothing is pinned until enrolment succeeds, so a mistyped first attempt
-// can still be corrected through the app options.
-func checkPin(path, proxy string) error {
-	previous, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
+// with. Teleport writes host_uuid only once it has joined, so before that any
+// pin is stale (earlier versions pinned the first attempt) and the address can
+// still be corrected. An enrolled agent without a pin is pinned now.
+func checkPin(dir, proxy string) error {
+	pin := filepath.Join(dir, "ha-proxy")
+	if !enrolled(dir) {
+		if err := os.Remove(pin); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 		return nil
+	}
+	previous, err := os.ReadFile(pin)
+	if errors.Is(err, os.ErrNotExist) {
+		return writeAtomic(pin, proxy)
 	}
 	if err != nil {
 		return err
@@ -44,6 +52,11 @@ func checkPin(path, proxy string) error {
 		return fmt.Errorf("proxy_server %q differs from %q, the proxy this app enrolled with; restore it, or reinstall the app to enrol with a new proxy (see Recovery in the documentation)", proxy, previous)
 	}
 	return nil
+}
+
+func enrolled(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, "host_uuid"))
+	return err == nil
 }
 
 func run() error {
@@ -75,10 +88,10 @@ func run() error {
 		return err
 	}
 
-	if _, err = os.Stat(state + "/host_uuid"); errors.Is(err, os.ErrNotExist) && o.Token == "" {
+	if !enrolled(state) && o.Token == "" {
 		return errors.New("first enrolment requires join_token")
 	}
-	if err = checkPin(state+"/ha-proxy", o.Proxy); err != nil {
+	if err = checkPin(state, o.Proxy); err != nil {
 		return err
 	}
 	dir, err := os.MkdirTemp("/dev/shm", "teleport-")
@@ -109,8 +122,8 @@ func run() error {
 			stop()
 		}
 	}()
-	if _, err = os.Stat(state + "/ha-proxy"); errors.Is(err, os.ErrNotExist) {
-		go pinWhenReady(ctx, "http://"+diagnosticsAddr+"/readyz", state+"/ha-proxy", o.Proxy, time.Second)
+	if !enrolled(state) {
+		go pinOnEnrolment(ctx, state, o.Proxy, time.Second)
 	}
 	delay := time.Second
 	for attempt := uint64(0); ctx.Err() == nil; attempt++ {
@@ -143,31 +156,19 @@ func run() error {
 	return nil
 }
 
-// pinWhenReady records proxy_server once the agent first reports ready, which
-// it only does after joining the cluster.
-func pinWhenReady(ctx context.Context, readyURL, path, proxy string, interval time.Duration) {
-	client := &http.Client{Timeout: 2 * time.Second}
+// pinOnEnrolment records proxy_server as soon as the agent first joins.
+func pinOnEnrolment(ctx context.Context, dir, proxy string, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-	for {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, readyURL, nil)
-		if err != nil {
-			return
-		}
-		if resp, err := client.Do(req); err == nil {
-			resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				if err = writeAtomic(path, proxy); err != nil {
-					log.Printf("could not record proxy_server: %v", err)
-				}
-				return
-			}
-		}
+	for !enrolled(dir) {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 		}
+	}
+	if err := writeAtomic(filepath.Join(dir, "ha-proxy"), proxy); err != nil {
+		log.Printf("could not record proxy_server: %v", err)
 	}
 }
 

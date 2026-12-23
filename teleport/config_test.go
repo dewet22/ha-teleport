@@ -4,12 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -93,58 +90,77 @@ func TestRejectInvalid(t *testing.T) {
 	}
 }
 
+func enrol(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, "host_uuid"), []byte("uuid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPin(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "proxy")
-	if err := os.WriteFile(path, []byte("a:443"), 0600); err != nil {
+	dir := t.TempDir()
+	enrol(t, dir)
+	if err := os.WriteFile(filepath.Join(dir, "ha-proxy"), []byte("a:443"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkPin(path, "a:443"); err != nil {
+	if err := checkPin(dir, "a:443"); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkPin(path, "b:443"); err == nil {
+	if err := checkPin(dir, "b:443"); err == nil {
 		t.Fatal("proxy change accepted")
 	}
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(filepath.Join(dir, "ha-proxy"))
 	if err != nil || string(data) != "a:443" {
 		t.Fatal("original proxy lost")
 	}
 }
 
-// A mistyped proxy_server must stay correctable until the agent has enrolled.
+// A mistyped proxy_server must stay correctable until the agent has enrolled,
+// including a pin left by a version that recorded it before enrolment.
 func TestPinAllowsCorrectionBeforeEnrolment(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "proxy")
-	if err := checkPin(path, "typo.example.org:443"); err != nil {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ha-proxy"), []byte("typo.example.org:443"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := checkPin(path, "proxy.example.org:443"); err != nil {
+	if err := checkPin(dir, "proxy.example.org:443"); err != nil {
 		t.Fatalf("correction rejected before enrolment: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ha-proxy")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("stale pin kept")
 	}
 }
 
-func TestPinWrittenOnceReady(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "proxy")
-	var ready atomic.Bool
-	probe := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if !ready.Load() {
-			w.WriteHeader(http.StatusServiceUnavailable)
-		}
-	}))
-	defer probe.Close()
+// An enrolled agent without a pin, for example after a stop before the pin was
+// written, is pinned at startup rather than left unguarded.
+func TestPinWrittenAtStartupWhenEnrolled(t *testing.T) {
+	dir := t.TempDir()
+	enrol(t, dir)
+	if err := checkPin(dir, "a:443"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "ha-proxy"))
+	if err != nil || string(data) != "a:443" {
+		t.Fatalf("enrolled agent not pinned: %q, %v", data, err)
+	}
+}
+
+func TestPinWrittenOnEnrolment(t *testing.T) {
+	dir := t.TempDir()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	done := make(chan struct{})
 	go func() {
-		pinWhenReady(ctx, probe.URL, path, "a:443", 10*time.Millisecond)
+		pinOnEnrolment(ctx, dir, "a:443", 10*time.Millisecond)
 		close(done)
 	}()
 	time.Sleep(50 * time.Millisecond)
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("pinned before the agent was ready")
+	if _, err := os.Stat(filepath.Join(dir, "ha-proxy")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("pinned before enrolment")
 	}
-	ready.Store(true)
+	enrol(t, dir)
 	<-done
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(filepath.Join(dir, "ha-proxy"))
 	if err != nil || string(data) != "a:443" {
-		t.Fatalf("pin not written once ready: %q, %v", data, err)
+		t.Fatalf("pin not written on enrolment: %q, %v", data, err)
 	}
 }

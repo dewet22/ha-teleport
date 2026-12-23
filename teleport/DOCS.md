@@ -107,4 +107,4 @@ The app refuses to start if `proxy_server` differs from the address it enrolled 
 2. Remove the old agent from Teleport.
 3. Uninstall the app including its data, reinstall it, and enrol with a new token.
 
-Uninstalling deletes the app's saved identity. Versions up to 19.1.0.1 recorded the proxy before enrolment, so an install that first started with a mistyped address on one of those versions also needs these steps.
+Uninstalling deletes the app's saved identity.

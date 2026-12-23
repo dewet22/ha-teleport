@@ -64,6 +64,9 @@ if read_pin >/dev/null; then
   echo "proxy_server pinned before enrolment" >&2
   exit 1
 fi
+# Versions up to 19.1.0.1 pinned the first attempt; such a stale pin must not block the correction.
+docker run --rm -v "$dir/data:/data" "$tools" \
+  sh -c 'printf typo.test:443 > /data/teleport/ha-proxy && chown 65532:65532 /data/teleport/ha-proxy'
 cat > "$dir/data/options.json" <<'OPTIONS'
 {"proxy_server":"proxy.test:443","name":"ha-test","host":"homeassistant","http_port":8123,"web_enabled":true,"ssh_port":22,"join_token":"abc123456789abc123456789abc12345"}
 OPTIONS
