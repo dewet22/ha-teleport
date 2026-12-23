@@ -1,0 +1,8 @@
+# Agent tooling: local-only, never committed. settings.local.json holds
+# machine-local hook paths (herdmind) and can hold credentials.
+.claude/settings.local.json
+.claude/worktrees/
+.codex/
+
+# macOS
+.DS_Store

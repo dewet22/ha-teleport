@@ -1,0 +1,54 @@
+# Configuration file for `prek`, a git hook framework written in Rust.
+# See https://prek.j178.dev for more information.
+#:schema https://www.schemastore.org/prek.json
+
+[[repos]]
+repo = "https://github.com/pre-commit/pre-commit-hooks"
+rev = "v6.0.0"
+hooks = [
+  { id = "trailing-whitespace" },
+  { id = "end-of-file-fixer" },
+  { id = "check-merge-conflict" },
+  { id = "check-case-conflict" },
+  { id = "check-yaml" },
+  { id = "check-json" },
+  { id = "check-added-large-files" },
+  {
+    id = "mixed-line-ending",
+    args = ["--fix=lf"]
+  }
+]
+
+[[repos]]
+repo = "local"
+hooks = [
+  {
+    id = "gofmt",
+    name = "gofmt",
+    entry = "gofmt -l -w",
+    language = "system",
+    types = ["go"]
+  },
+  {
+    id = "go-vet",
+    name = "go vet",
+    entry = "sh -c 'cd teleport && go vet ./...'",
+    language = "system",
+    types = ["go"],
+    pass_filenames = false
+  }
+]
+
+[[repos]]
+repo = "https://github.com/shellcheck-py/shellcheck-py"
+rev = "v0.12.0.1"
+hooks = [
+  { id = "shellcheck" }
+]
+
+[[repos]]
+repo = "https://github.com/rhysd/actionlint"
+rev = "v1.7.12"
+hooks = [
+  { id = "actionlint" }
+]

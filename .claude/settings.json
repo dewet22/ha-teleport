@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git fetch)",
+      "Bash(git fetch origin)",
+      "Bash(go test ./...)",
+      "Bash(go vet ./...)",
+      "Bash(gofmt -l .)",
+      "Bash(docker build -t ha-teleport:local teleport)",
+      "Bash(tests/smoke.sh)",
+      "Bash(prek run)",
+      "Bash(prek run --all-files)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in *.go) gofmt -w \"$f\";; esac",
+            "statusMessage": "Formatting Go..."
+          }
+        ]
+      }
+    ]
+  }
+}
